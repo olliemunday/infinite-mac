@@ -117,8 +117,28 @@ export function configToDingusPPCArgs(
     }
 ): string[] {
     const args = ["--bootrom", romFileName];
+    // Local G4 experiment (dingusppc g4 branch): opt-in URL overrides.
+    // ?dppc_cpu=7400|7410 selects a G4 CPU on the iMac G3 machine and
+    // ?dppc_realtime=true forces host-clock timers.
+    const dppcParams = new URLSearchParams(globalThis.location?.search ?? "");
+    const dppcCpu = dppcParams.get("dppc_cpu");
     const bootDisk = config.disks[0];
-    if (bootDisk && isSystemDiskDef(bootDisk) && bootDisk.preferredRealtime) {
+    // Timing mode. The G4 experiment (?dppc_cpu=...) defaults to realtime so
+    // guest time follows the wall clock (animations run at real speed);
+    // ?dppc_paced=true or a --deterministic dppc_args override it.
+    const dppcDeterministic = (dppcParams.get("dppc_args") ?? "").includes(
+        "--deterministic"
+    );
+    if (dppcParams.get("dppc_paced") === "true") {
+        // ?dppc_paced=true: instruction-timed busy work, guest naps sleep in
+        // host time (fast boot, low idle CPU).
+        args.push("--paced");
+    } else if (
+        !dppcDeterministic &&
+        (dppcParams.get("dppc_realtime") === "true" ||
+            (dppcCpu && dppcParams.get("dppc_realtime") !== "false") ||
+            (bootDisk && isSystemDiskDef(bootDisk) && bootDisk.preferredRealtime))
+    ) {
         args.push("--realtime");
     }
     if (config.flags.blueSCSI) {
@@ -208,6 +228,9 @@ export function configToDingusPPCArgs(
         case IMAC_G3: {
             args.push("--machine", "imacg3");
             args.push("--gfxmem_size", "8");
+            if (dppcCpu) {
+                args.push("--cpu", dppcCpu);
+            }
             // Pre-select the appropriate partition to avoid a flashing question
             // mark when booting from classic bare HFS partitions. We rely on
             // DingusPPC wrapping them with all-drivers header via MetaImgFile.
@@ -230,9 +253,19 @@ export function configToDingusPPCArgs(
         }
     }
 
-    const monitorId = configMonitorId(config);
-    if (monitorId) {
+    // ?dppc_args=... appends raw space-separated arguments (local experiments).
+    const dppcExtra = dppcParams.get("dppc_args");
+    // The iMac's built-in display has no Apple sense lines (code 7 = none); it is identified
+    // over DDC, and a sense code would hold the DDC lines low and hide the EDID.
+    const monitorId =
+        config.machine === IMAC_G3 ? "7" : configMonitorId(config);
+    // An explicit --mon_id in dppc_args replaces the one derived from the screen size.
+    if (monitorId && !dppcExtra?.split(" ").includes("--mon_id")) {
         args.push("--mon_id", monitorId);
+    }
+
+    if (dppcExtra) {
+        args.push(...dppcExtra.split(" ").filter(a => a.length > 0));
     }
 
     return args;

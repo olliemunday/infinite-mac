@@ -24,6 +24,7 @@ export class SharedMemoryEmulatorVideo implements EmulatorVideo {
     #videoModeBuffer = new SharedArrayBuffer(VIDEO_MODE_BUFFER_SIZE * 4);
     #videoModeBufferView = new Int32Array(this.#videoModeBuffer);
     #lastBlitRect?: EmulatorWorkerVideoBlitRect;
+    #fullBlitPending = false;
 
     constructor(config: EmulatorConfig) {
         this.#config = config;
@@ -55,6 +56,8 @@ export class SharedMemoryEmulatorVideo implements EmulatorVideo {
         // via the SharedArrayBuffer.
         const {rect} = blitData;
         if (!rect) {
+            // A blit without a rect covers the whole screen.
+            this.#fullBlitPending = true;
             return;
         }
         if (!this.#lastBlitRect) {
@@ -70,8 +73,9 @@ export class SharedMemoryEmulatorVideo implements EmulatorVideo {
     }
 
     consumeBlitRect(): EmulatorWorkerVideoBlitRect | undefined {
-        const rect = this.#lastBlitRect;
+        const rect = this.#fullBlitPending ? undefined : this.#lastBlitRect;
         this.#lastBlitRect = undefined;
+        this.#fullBlitPending = false;
         return rect;
     }
 }

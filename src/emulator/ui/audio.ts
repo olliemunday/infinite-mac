@@ -105,6 +105,13 @@ export abstract class EmulatorAudio {
         void this.#audioContext?.resume();
     };
 
+    /** Starts a suspended context; for gestures that reach us indirectly (embedding page). */
+    resume() {
+        if (this.#audioContext?.state === "suspended") {
+            void this.#audioContext.resume().catch(() => {});
+        }
+    }
+
     #handleAudioContextRunning() {
         this.resetAudioBuffer();
         this.#input.handleInput({type: "audio-context-running"});

@@ -5,6 +5,8 @@ const headers = {
     // Allow SharedArrayBuffer to work locally
     "Cross-Origin-Opener-Policy": "same-origin",
     "Cross-Origin-Embedder-Policy": "require-corp",
+    // Let other local cross-origin-isolated pages (the 3d-web scene) frame /embed.
+    "Cross-Origin-Resource-Policy": "cross-origin",
     // Allow the service worker to intercept all paths, even when
     // initiated from a year subpath.
     "Service-Worker-Allowed": "/",

@@ -61,6 +61,7 @@ export type SystemDiskDef = EmulatorDiskDef & {
     description: string;
     preferredMachine: MachineDef;
     preferredRAMSize?: MachineDefRAMSize;
+    preferredScreenSize?: {width: number; height: number};
     // Use host time for DingusPPC timers to keep guest input timing reliable.
     preferredRealtime?: boolean;
     appleTalkSupported?: boolean;
@@ -1122,7 +1123,11 @@ export const MAC_OS_X_10_1_5: SystemDiskDef = {
         6730, 6734, 7484, 7488, 8626, 8627, 8709, 8722, 8723, 8724, 8725, 8837,
         8961, 8964, 8969, 8988, 9296, 9604, 9605, 9606, 9607, 9912, 9913, 9914,
     ],
-    preferredMachine: POWER_MACINTOSH_G3_BEIGE,
+    preferredMachine: POWER_MACINTOSH_G4_PEARPC,
+    preferredRAMSize: "256M",
+    preferredScreenSize: {width: 1024, height: 768},
+    // The local checkout does not include the Infinite HD library image.
+    infiniteHdVariant: "none",
     appearance: "Aqua",
     generatedSpec: () => import("@/Data/Mac OS X 10.1.5 HD.dsk.json"),
     extraMachineFiles: dppcExtraMachineFiles,

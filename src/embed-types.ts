@@ -7,6 +7,13 @@ export type EmbedControlEvent =
           type: "emulator_unpause";
       }
     | {
+          /**
+           * Send from a click or key press in the embedding page: starts
+           * sound output that the browser is holding back for a gesture.
+           */
+          type: "emulator_audio_resume";
+      }
+    | {
           type: "emulator_mouse_move";
           /**
            * Some emulators (Mini vMac, Basilisk II, SheepShaver) support
@@ -63,4 +70,11 @@ export type EmbedNotificationEvent =
           data: Uint8ClampedArray<ArrayBuffer>;
           width: number;
           height: number;
+          /**
+           * Only with screen_update_rows=true: data holds just rows
+           * [top, bottom) of the RGBA screen (alpha is not meaningful), and
+           * the other rows are unchanged since the previous message.
+           */
+          top?: number;
+          bottom?: number;
       };

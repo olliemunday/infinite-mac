@@ -143,11 +143,15 @@ export class EmulatorWorkerChunkedDisk implements EmulatorWorkerDisk {
         const xhr = new XMLHttpRequest();
         xhr.responseType = "arraybuffer";
         xhr.open("GET", chunkUrl, false);
+        // time spent waiting for chunks, for benchmarks (DPPC_BENCH_SECS)
+        const sendStart = performance.now();
         try {
             xhr.send();
         } catch (e) {
             return {error: `Error: ${String(e)}`, chunkUrl};
         }
+        const g = globalThis as {__dppcChunkMs?: number};
+        g.__dppcChunkMs = (g.__dppcChunkMs ?? 0) + performance.now() - sendStart;
         if (xhr.status !== 200) {
             return {
                 error: `HTTP status ${xhr.status}: (${xhr.statusText}`,

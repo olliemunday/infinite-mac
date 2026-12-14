@@ -160,7 +160,12 @@ export interface EmulatorDelegate {
         emulator: Emulator,
         progress: EmulatorFileLoadingProgress
     ): void;
-    emulatorDidDrawScreen?(emulator: Emulator, data: ImageData): void;
+    /** dirtyRows is the range of rows that changed, when it is known. */
+    emulatorDidDrawScreen?(
+        emulator: Emulator,
+        data: ImageData,
+        dirtyRows?: {top: number; bottom: number}
+    ): void;
 }
 
 export type EmulatorFallbackCommandSender = (
@@ -641,9 +646,18 @@ export class Emulator {
         this.#input.handleInput({type: "unpause"});
     }
 
+    resumeAudio() {
+        this.#audio.resume();
+    }
+
     handleExternalInput(
         event: EmulatorMouseEvent | {type: "keydown" | "keyup"; code: string}
     ) {
+        // An embedding page forwards the user's clicks and key presses; the frame itself
+        // never gets a gesture, so this is the only chance to start a suspended AudioContext.
+        if (event.type === "mousedown" || event.type === "keydown") {
+            this.#audio.resume();
+        }
         switch (event.type) {
             case "mousedown":
             case "mouseup":
@@ -1219,8 +1233,17 @@ export class Emulator {
         if (!imageData) {
             return;
         }
-        this.#screenImageData.data.set(imageData);
         const dirtyRect = this.#video.consumeBlitRect();
+        const dst = this.#screenImageData.data;
+        if (dirtyRect && imageData.length === dst.length) {
+            // Copy only the rows that changed.
+            const pitch = this.#screenImageData.width * 4;
+            const start = dirtyRect.top * pitch;
+            const end = Math.min(dirtyRect.bottom * pitch, dst.length);
+            dst.set(imageData.subarray(start, end), start);
+        } else {
+            dst.set(imageData);
+        }
         if (dirtyRect) {
             this.#screenCanvasContext.putImageData(
                 this.#screenImageData,
@@ -1234,7 +1257,13 @@ export class Emulator {
         } else {
             this.#screenCanvasContext.putImageData(this.#screenImageData, 0, 0);
         }
-        this.#delegate?.emulatorDidDrawScreen?.(this, this.#screenImageData);
+        this.#delegate?.emulatorDidDrawScreen?.(
+            this,
+            this.#screenImageData,
+            dirtyRect && imageData.length === dst.length
+                ? {top: dirtyRect.top, bottom: dirtyRect.bottom}
+                : undefined
+        );
     }
 
     #clearScreen() {

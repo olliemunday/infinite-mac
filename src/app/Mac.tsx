@@ -264,6 +264,13 @@ export default function Mac({
             window.parent.postMessage(event, "*");
         };
 
+        // ?screen_update_rows=true (with screen_update_messages) sends just
+        // the changed rows of each frame; see embed-types.ts.
+        const screenUpdateRows =
+            screenUpdateMessages &&
+            !screenUpdateInterval &&
+            new URLSearchParams(location.search).get("screen_update_rows") ===
+                "true";
         const screenSampler = createFrameSampler<ImageData>(
             screenUpdateInterval ?? 0,
             ({data, width, height}) => {
@@ -434,9 +441,29 @@ export default function Mac({
                 emulatorDidMakeFileLoadingProgress(emulator, progress) {
                     setEmulatorFileLoadingProgress(progress);
                 },
-                emulatorDidDrawScreen(emulator, imageData) {
+                emulatorDidDrawScreen(emulator, imageData, dirtyRows) {
                     handleScreenRecordingFrame(imageData);
-                    if (screenUpdateMessages) {
+                    if (screenUpdateRows) {
+                        // Only the rows that changed, with no per-frame
+                        // work on the rest of the screen.
+                        const {width, height} = imageData;
+                        const top = dirtyRows?.top ?? 0;
+                        const bottom = Math.min(
+                            dirtyRows?.bottom ?? height,
+                            height
+                        );
+                        sendEmbedNotification({
+                            type: "emulator_screen",
+                            data: imageData.data.slice(
+                                top * width * 4,
+                                bottom * width * 4
+                            ),
+                            width,
+                            height,
+                            top,
+                            bottom,
+                        });
+                    } else if (screenUpdateMessages) {
                         screenSampler.push(imageData);
                     }
                 },
@@ -479,6 +506,9 @@ export default function Mac({
                         break;
                     case "emulator_unpause":
                         emulator.unpause();
+                        break;
+                    case "emulator_audio_resume":
+                        emulator.resumeAudio();
                         break;
                     case "emulator_mouse_move": {
                         const {x, y, deltaX, deltaY} = event;
@@ -1470,6 +1500,10 @@ function useInitialScreenSize(runDef: RunDef): {width: number; height: number} {
         switch (screenSizeProp) {
             case undefined:
             case "auto": {
+                const preferred = runDef.disks[0]?.preferredScreenSize;
+                if (preferred) {
+                    return preferred;
+                }
                 const availableWidth =
                     windowWidth - MEDIUM_BEZEL_WIDTH_THRESHOLD;
                 const availableHeight =
@@ -1487,7 +1521,13 @@ function useInitialScreenSize(runDef: RunDef): {width: number; height: number} {
             case "fullscreen":
                 return {width: screenWidth, height: screenHeight};
         }
-    }, [machine, screenSizeProp, screenScaleProp, supportedScreenSizes]);
+    }, [
+        machine,
+        runDef.disks,
+        screenSizeProp,
+        screenScaleProp,
+        supportedScreenSizes,
+    ]);
 }
 
 // Touch capability controls whether to offer the Trackpad button. Its selected

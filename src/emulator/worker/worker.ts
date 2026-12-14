@@ -312,14 +312,19 @@ class EmulatorWorkerApi {
         return !this.#usesFrameRequests || this.#input.consumeFrameRequest();
     }
 
-    blit(bufPtr: number, bufSize: number, rect?: EmulatorWorkerVideoBlitRect) {
+    blit(
+        bufPtr: number,
+        bufSize: number,
+        rect?: EmulatorWorkerVideoBlitRect,
+        pitch?: number
+    ) {
         this.#lastBlitFrameId++;
         if (bufPtr) {
             const data = this.#emscriptenModule.HEAPU8.subarray(
                 bufPtr,
                 bufPtr + bufSize
             );
-            this.#video.blit(data, rect);
+            this.#video.blit(data, rect, pitch);
         }
         const now = performance.now();
         this.#nextExpectedBlitTime = now + 16;

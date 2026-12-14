@@ -380,26 +380,48 @@ export function updateInputBufferWithEvents(
     // currently only one key event can be sent per sync
     // TODO: better key handling code
     const remainingEvents: EmulatorInputEvent[] = [];
+    let deferRest = false;
     for (const inputEvent of inputEvents) {
+        if (deferRest) {
+            remainingEvents.push(inputEvent);
+            continue;
+        }
         switch (inputEvent.type) {
             case "mousemove":
-                if (hasMousePosition) {
-                    break;
-                }
+                // Several moves can queue up between syncs: report the
+                // latest position and the sum of the deltas (emulators with
+                // relative mice would otherwise lose movement).
                 hasMousePosition = true;
                 mousePositionX = inputEvent.x;
                 mousePositionY = inputEvent.y;
-                mouseDeltaX = inputEvent.deltaX;
-                mouseDeltaY = inputEvent.deltaY;
+                mouseDeltaX += inputEvent.deltaX;
+                mouseDeltaY += inputEvent.deltaY;
                 break;
             case "mousedown":
-            case "mouseup":
+            case "mouseup": {
+                // Only one state change per button per sync: if the emulator
+                // has not consumed the previous buffer yet, a queued
+                // mousedown + mouseup would otherwise collapse into a single
+                // "up" and the click would be lost. Everything after the
+                // conflict waits for the next sync, keeping event order.
+                const state = inputEvent.type === "mousedown" ? 1 : 0;
                 if (inputEvent.button === 2) {
-                    mouseButton2State = inputEvent.type === "mousedown" ? 1 : 0;
+                    if (mouseButton2State !== -1 && mouseButton2State !== state) {
+                        remainingEvents.push(inputEvent);
+                        deferRest = true;
+                        break;
+                    }
+                    mouseButton2State = state;
                 } else {
-                    mouseButtonState = inputEvent.type === "mousedown" ? 1 : 0;
+                    if (mouseButtonState !== -1 && mouseButtonState !== state) {
+                        remainingEvents.push(inputEvent);
+                        deferRest = true;
+                        break;
+                    }
+                    mouseButtonState = state;
                 }
                 break;
+            }
             case "keydown":
             case "keyup":
                 if (hasKeyEvent) {
